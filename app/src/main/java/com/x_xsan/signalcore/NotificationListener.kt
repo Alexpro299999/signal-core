@@ -4,6 +4,7 @@ package com.x_xsan.signalcore
 import SignalManager
 import android.annotation.SuppressLint
 import android.app.Notification
+import android.content.Intent
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -14,29 +15,31 @@ import kotlinx.coroutines.flow.first
 class NotificationListener : NotificationListenerService() {
 
     private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-
     private val contactRepository: ContactRepository by lazy {
         val dao = AppDatabase.getDatabase(applicationContext).contactSettingsDao()
         ContactRepository(dao)
     }
-
     private val signalManager: SignalManager by lazy {
         SignalManager(applicationContext)
     }
 
     override fun onCreate() {
         super.onCreate()
-        startForegroundService()
+        Log.d("NotificationListener", "Service onCreate")
     }
 
-    @SuppressLint("ForegroundServiceType")
-    private fun startForegroundService() {
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        Log.d("NotificationListener", "Service onStartCommand")
+
         val notification: Notification = NotificationCompat.Builder(this, "FOREGROUND_SERVICE_CHANNEL_ID")
             .setContentTitle("SignalCore Активен")
             .setContentText("Приложение слушает важные уведомления")
             .setSmallIcon(R.mipmap.ic_launcher)
             .build()
+
         startForeground(1, notification)
+
+        return START_STICKY
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -45,7 +48,6 @@ class NotificationListener : NotificationListenerService() {
             val title = sbn.notification.extras.getString("android.title")
             if (title != null) {
                 serviceScope.launch {
-                    // ПОЛУЧАЕМ СПИСОК ОБЪЕКТОВ И ПРЕВРАЩАЕМ ЕГО В СПИСОК ИМЕН
                     val priorityContacts = contactRepository.allContacts.first()
                     val contactNames = priorityContacts.map { it.name }
 
@@ -53,7 +55,6 @@ class NotificationListener : NotificationListenerService() {
 
                     if (title in contactNames) {
                         Log.d("NotificationListener", "!!! MATCH FOUND: $title !!!")
-                        // TODO: В будущем здесь мы будем передавать в SignalManager настройки для этого контакта
                         signalManager.startSignal()
                     }
                 }
@@ -64,5 +65,6 @@ class NotificationListener : NotificationListenerService() {
     override fun onDestroy() {
         super.onDestroy()
         serviceScope.cancel()
+        Log.d("NotificationListener", "Service onDestroy")
     }
 }

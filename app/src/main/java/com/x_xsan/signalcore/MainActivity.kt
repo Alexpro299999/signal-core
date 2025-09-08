@@ -1,10 +1,14 @@
 package com.x_xsan.signalcore
 
+import android.Manifest
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
+import android.util.Log
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,12 +27,25 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.x_xsan.signalcore.ui.theme.SignalCoreTheme
-import androidx.activity.result.contract.ActivityResultContracts
 
 class MainActivity : ComponentActivity() {
-
     private val viewModel: MainViewModel by viewModels {
         ViewModelFactory(application)
+    }
+
+    private val requestPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted: Boolean ->
+            if (isGranted) {
+                viewModel.updatePermissionsState()
+            } else {
+                Toast.makeText(applicationContext,"Отменено", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+    fun askForPostNotificationPermission() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            requestPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,6 +64,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        Log.d("MainActivity", "onResume CALLED!")
         viewModel.updatePermissionsState()
     }
 }
@@ -54,6 +72,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MainScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
     val uiState by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -72,13 +91,25 @@ fun MainScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
                     PermissionRequestUI(
                         text = "Приложению нужен доступ к уведомлениям для работы.",
                         buttonText = "Выдать доступ к уведомлениям",
-                        intentAction = Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
+                        onClick = {
+                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        }
                     )
                 } else if (!uiState.hasDndPermission) {
                     PermissionRequestUI(
                         text = "Для работы звука в тихом режиме нужно выдать разрешение.",
                         buttonText = "Выдать разрешение на звук",
-                        intentAction = Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS
+                        onClick = {
+                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                        }
+                    )
+                } else if (!uiState.hasPostNotificationPermission) {
+                    PermissionRequestUI(
+                        text = "Для стабильной работы сервису нужно разрешение на показ уведомлений (требование Android 13+).",
+                        buttonText = "Выдать разрешение",
+                        onClick = {
+                            (context as? MainActivity)?.askForPostNotificationPermission()
+                        }
                     )
                 } else {
                     MainAppUI(viewModel = viewModel)
@@ -98,41 +129,16 @@ fun MainScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun PermissionRequestUI(
-    text: String,
-    buttonText: String,
-    intentAction: String? = null,
-    isPostNotification: Boolean = false
-) {
-    val context = LocalContext.current
-    val activity = (context as? ComponentActivity)
-    val requestPermissionLauncher = (activity as? MainActivity)?.requestPermissionLauncher
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text(text = text, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 16.dp))
-            Spacer(modifier = Modifier.height(16.dp))
-            Button(onClick = {
-                if (isPostNotification) {
-                    requestPermissionLauncher?.launch(Manifest.permission.POST_NOTIFICATIONS)
-                } else if (intentAction != null) {
-                    context.startActivity(Intent(intentAction))
-                }
-            }) {
-                Text(buttonText)
-            }
-        }
-    }
-
-@Composable
 fun MainAppUI(viewModel: MainViewModel) {
     val uiState by viewModel.uiState.collectAsState()
 
     OutlinedTextField(
         value = uiState.contactNameInput,
-        onValueChange = { viewModel.onContactNameChange(it) },
+        onValueChange = { newText ->
+            // НАШ "ЖУЧОК"!
+            Log.d("MainAppUI", "onValueChange called with: $newText")
+            viewModel.onMainInputChange(newText)
+        },
         label = { Text("Имя контакта в Telegram") }
     )
     Spacer(modifier = Modifier.height(8.dp))
@@ -182,6 +188,25 @@ fun MainAppUI(viewModel: MainViewModel) {
 }
 
 @Composable
+fun PermissionRequestUI(text: String, buttonText: String, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(
+            text = text,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Button(onClick = onClick) {
+            Text(buttonText)
+        }
+    }
+}
+
+@Composable
 fun EditContactDialog(
     value: String,
     onValueChange: (String) -> Unit,
@@ -213,8 +238,12 @@ fun EditContactDialog(
 
 @Preview(showBackground = true)
 @Composable
-fun PreviewMainApp() {
+fun PreviewPermissionRequest() {
     SignalCoreTheme {
-        Text("Preview of SignalCore App")
+        PermissionRequestUI(
+            text = "Для работы приложению нужно специальное разрешение.",
+            buttonText = "Выдать разрешение",
+            onClick = {}
+        )
     }
 }

@@ -14,7 +14,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 
 data class MainScreenState(
     val contactNameInput: String = "",
@@ -47,11 +50,15 @@ class MainViewModel(application: Application, private val repository: ContactRep
         val packageName = getApplication<Application>().packageName
         val notification = NotificationManagerCompat.getEnabledListenerPackages(getApplication()).contains(packageName)
         val dnd = notificationManager.isNotificationPolicyAccessGranted
-        // НОВАЯ ПРОВЕРКА
-        val postNotification = ContextCompat.checkSelfPermission(
-            getApplication(),
-            Manifest.permission.POST_NOTIFICATIONS
-        ) == PackageManager.PERMISSION_GRANTED
+
+        val postNotification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                getApplication(),
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
 
         Log.d("MainViewModel", "Updating permissions. Listener: $notification, DND: $dnd, Post: $postNotification")
 
@@ -59,7 +66,7 @@ class MainViewModel(application: Application, private val repository: ContactRep
             it.copy(
                 hasNotificationListenerPermission = notification,
                 hasDndPermission = dnd,
-                hasPostNotificationPermission = postNotification, // ОБНОВЛЯЕМ СОСТОЯНИЕ
+                hasPostNotificationPermission = postNotification,
                 isLoading = false
             )
         }
@@ -126,6 +133,19 @@ class MainViewModel(application: Application, private val repository: ContactRep
                 editContactInput = ""
             )
         }
+    }
+
+    private var mainInputUpdateJob: Job? = null
+
+    fun onMainInputChange(newName: String) {
+        _uiState.update { it.copy(contactNameInput = newName) }
+        mainInputUpdateJob?.cancel()
+        mainInputUpdateJob = viewModelScope.launch {
+            delay(100L)
+            Log.d("MainViewModel", "Debounced update with: $newName")
+
+        }
+            // _uiState.update { it.copy(contactNameInput = newName }
     }
 
     fun onDialogInputChange(newName: String) {
