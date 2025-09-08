@@ -135,7 +135,6 @@ fun MainAppUI(viewModel: MainViewModel) {
     OutlinedTextField(
         value = uiState.contactNameInput,
         onValueChange = { newText ->
-            // НАШ "ЖУЧОК"!
             Log.d("MainAppUI", "onValueChange called with: $newText")
             viewModel.onMainInputChange(newText)
         },
@@ -162,8 +161,14 @@ fun MainAppUI(viewModel: MainViewModel) {
                     modifier = Modifier.padding(start = 8.dp)
                 )
 
+                val context = LocalContext.current
+
                 Row {
-                    IconButton(onClick = { /* TODO: Open Settings XML Activity */ }) {
+                    IconButton(onClick = {
+                        val intent = Intent(context, ContactSettingsActivity::class.java)
+                        intent.putExtra("CONTACT_ID", contact.id)
+                        context.startActivity(intent)
+                    }) {
                         Icon(
                             imageVector = Icons.Default.Settings,
                             contentDescription = "Настройки контакта"
