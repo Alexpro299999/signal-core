@@ -2,6 +2,7 @@ package com.x_xsan.signalcore
 
 // NotificationListener.kt
 import SignalManager
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -28,6 +29,7 @@ class NotificationListener : NotificationListenerService() {
         startForegroundService()
     }
 
+    @SuppressLint("ForegroundServiceType")
     private fun startForegroundService() {
         val notification: Notification = NotificationCompat.Builder(this, "FOREGROUND_SERVICE_CHANNEL_ID")
             .setContentTitle("SignalCore Активен")

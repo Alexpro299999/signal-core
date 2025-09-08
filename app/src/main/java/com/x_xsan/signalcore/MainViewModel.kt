@@ -1,31 +1,67 @@
 package com.x_xsan.signalcore
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import android.app.NotificationManager
+import android.content.Context
+import android.util.Log
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 
 data class MainScreenState(
     val contactNameInput: String = "",
     val contacts: List<ContactSettings> = emptyList(),
     val isEditDialogOpen: Boolean = false,
     val contactToEdit: ContactSettings? = null,
-    val editContactInput: String = ""
+    val editContactInput: String = "",
+    val isLoading: Boolean = true,
+    val hasNotificationListenerPermission: Boolean = false,
+    val hasDndPermission: Boolean = false,
+    val hasPostNotificationPermission: Boolean = false
 )
 
-class MainViewModel(private val repository: ContactRepository) : ViewModel() {
+class MainViewModel(application: Application, private val repository: ContactRepository) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(MainScreenState())
     val uiState: StateFlow<MainScreenState> = _uiState.asStateFlow()
+
+    private val notificationManager = application.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
     init {
         viewModelScope.launch {
             repository.allContacts.collect { contactsFromDb ->
                 _uiState.update { it.copy(contacts = contactsFromDb) }
             }
+        }
+    }
+
+    fun updatePermissionsState() {
+        val packageName = getApplication<Application>().packageName
+        val notification = NotificationManagerCompat.getEnabledListenerPackages(getApplication()).contains(packageName)
+        val dnd = notificationManager.isNotificationPolicyAccessGranted
+        // НОВАЯ ПРОВЕРКА
+        val postNotification = ContextCompat.checkSelfPermission(
+            getApplication(),
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+
+        Log.d("MainViewModel", "Updating permissions. Listener: $notification, DND: $dnd, Post: $postNotification")
+
+        _uiState.update {
+            it.copy(
+                hasNotificationListenerPermission = notification,
+                hasDndPermission = dnd,
+                hasPostNotificationPermission = postNotification, // ОБНОВЛЯЕМ СОСТОЯНИЕ
+                isLoading = false
+            )
         }
     }
 
@@ -78,7 +114,7 @@ class MainViewModel(private val repository: ContactRepository) : ViewModel() {
         }
     }
 
-    fun onEditContactNameChange(newName: String) {
+    fun onContactNameChange(newName: String) {
         _uiState.update { it.copy(editContactInput = newName) }
     }
 
@@ -90,5 +126,9 @@ class MainViewModel(private val repository: ContactRepository) : ViewModel() {
                 editContactInput = ""
             )
         }
+    }
+
+    fun onDialogInputChange(newName: String) {
+        _uiState.update { it.copy(editContactInput = newName) }
     }
 }

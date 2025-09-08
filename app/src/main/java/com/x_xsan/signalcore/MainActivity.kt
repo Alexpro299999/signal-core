@@ -1,6 +1,8 @@
 package com.x_xsan.signalcore
 
+import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -15,10 +17,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.x_xsan.signalcore.ui.theme.SignalCoreTheme
+import androidx.activity.result.contract.ActivityResultContracts
 
 class MainActivity : ComponentActivity() {
 
@@ -39,25 +44,53 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.updatePermissionsState()
+    }
 }
 
 @Composable
 fun MainScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
     val uiState by viewModel.uiState.collectAsState()
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
     ) {
-        MainAppUI(viewModel = viewModel)
+        if (uiState.isLoading) {
+            CircularProgressIndicator()
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (!uiState.hasNotificationListenerPermission) {
+                    PermissionRequestUI(
+                        text = "Приложению нужен доступ к уведомлениям для работы.",
+                        buttonText = "Выдать доступ к уведомлениям",
+                        intentAction = Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
+                    )
+                } else if (!uiState.hasDndPermission) {
+                    PermissionRequestUI(
+                        text = "Для работы звука в тихом режиме нужно выдать разрешение.",
+                        buttonText = "Выдать разрешение на звук",
+                        intentAction = Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS
+                    )
+                } else {
+                    MainAppUI(viewModel = viewModel)
+                }
+            }
+        }
     }
 
     if (uiState.isEditDialogOpen) {
         EditContactDialog(
             value = uiState.editContactInput,
-            onValueChange = { viewModel.onEditContactNameChange(it) },
+            onValueChange = { viewModel.onDialogInputChange(it) },
             onConfirm = { viewModel.onEditDialogConfirm() },
             onDismiss = { viewModel.onEditDialogDismiss() }
         )
@@ -65,12 +98,41 @@ fun MainScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
 }
 
 @Composable
+fun PermissionRequestUI(
+    text: String,
+    buttonText: String,
+    intentAction: String? = null,
+    isPostNotification: Boolean = false
+) {
+    val context = LocalContext.current
+    val activity = (context as? ComponentActivity)
+    val requestPermissionLauncher = (activity as? MainActivity)?.requestPermissionLauncher
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(text = text, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 16.dp))
+            Spacer(modifier = Modifier.height(16.dp))
+            Button(onClick = {
+                if (isPostNotification) {
+                    requestPermissionLauncher?.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else if (intentAction != null) {
+                    context.startActivity(Intent(intentAction))
+                }
+            }) {
+                Text(buttonText)
+            }
+        }
+    }
+
+@Composable
 fun MainAppUI(viewModel: MainViewModel) {
     val uiState by viewModel.uiState.collectAsState()
 
     OutlinedTextField(
         value = uiState.contactNameInput,
-        onValueChange = { viewModel.onEditContactNameChange(it) },
+        onValueChange = { viewModel.onContactNameChange(it) },
         label = { Text("Имя контакта в Telegram") }
     )
     Spacer(modifier = Modifier.height(8.dp))

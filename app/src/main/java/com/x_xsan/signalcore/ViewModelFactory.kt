@@ -10,7 +10,7 @@ class ViewModelFactory(private val application: Application) : ViewModelProvider
             @Suppress("UNCHECKED_CAST")
             val database = AppDatabase.getDatabase(application)
             val repository = ContactRepository(database.contactSettingsDao())
-            return MainViewModel(repository) as T
+            return MainViewModel(application, repository) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class")
     }
