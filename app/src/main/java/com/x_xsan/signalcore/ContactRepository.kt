@@ -2,7 +2,7 @@ package com.x_xsan.signalcore
 
 import kotlinx.coroutines.flow.Flow
 
-class ContactRepository(private val contactSettingsDao: ContactSettingsDao) {
+class ContactRepository(internal val contactSettingsDao: ContactSettingsDao) {
     val allContacts: Flow<List<ContactSettings>> = contactSettingsDao.getAll()
 
     suspend fun insert(contact: ContactSettings) {
