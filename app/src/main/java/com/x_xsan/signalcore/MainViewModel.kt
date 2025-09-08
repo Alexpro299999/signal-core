@@ -1,95 +1,79 @@
 package com.x_xsan.signalcore
 
-import android.app.Application
-import android.app.NotificationManager
-import android.content.Context
-import android.util.Log
-import androidx.core.app.NotificationManagerCompat
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class MainScreenState(
     val contactNameInput: String = "",
-    val contacts: List<String> = emptyList(),
-    val hasDndPermission: Boolean = false,
-    val hasNotificationListenerPermission: Boolean = false,
-    val hasBatteryOptimizationPermission: Boolean = true,
-    val isLoading: Boolean = true,
+    val contacts: List<ContactSettings> = emptyList(),
     val isEditDialogOpen: Boolean = false,
-    val contactToEdit: String = "",
+    val contactToEdit: ContactSettings? = null,
     val editContactInput: String = ""
 )
 
-class MainViewModel(application: Application) : AndroidViewModel(application) {
-    private val userPreferencesRepository = UserPreferencesRepository(application)
-    private val notificationManager = application.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+class MainViewModel(private val repository: ContactRepository) : ViewModel() {
 
     private val _uiState = MutableStateFlow(MainScreenState())
     val uiState: StateFlow<MainScreenState> = _uiState.asStateFlow()
 
     init {
         viewModelScope.launch {
-            userPreferencesRepository.priorityContacts.collect { contactsFromRepo ->
-                _uiState.update { it.copy(contacts = contactsFromRepo) }
+            repository.allContacts.collect { contactsFromDb ->
+                _uiState.update { it.copy(contacts = contactsFromDb) }
             }
         }
-        viewModelScope.launch {
-            userPreferencesRepository.batteryOptimizationRequested.collect { isRequested ->
-                _uiState.update { it.copy(hasBatteryOptimizationPermission = isRequested) }
-            }
-        }
-    }
-
-    fun updatePermissionsState() {
-        val dnd = notificationManager.isNotificationPolicyAccessGranted
-        val packageName = getApplication<Application>().packageName
-        val listeners = NotificationManagerCompat.getEnabledListenerPackages(getApplication())
-        val notification = listeners.contains(packageName)
-
-        Log.d("MainViewModel", "Updating permissions. DND: $dnd, Listener: $notification")
-
-        _uiState.update {
-            it.copy(
-                hasDndPermission = dnd,
-                hasNotificationListenerPermission = notification,
-                isLoading = false
-            )
-        }
-    }
-
-    fun onBatteryOptimizationDismissed() {
-        viewModelScope.launch {
-            userPreferencesRepository.setBatteryOptimizationRequested()
-        }
-    }
-
-    fun onContactNameChange(newName: String) {
-        _uiState.update { it.copy(contactNameInput = newName) }
     }
 
     fun onAddContactClick() {
-        val newContact = _uiState.value.contactNameInput
-        if (newContact.isBlank()) { return }
+        val newName = _uiState.value.contactNameInput.trim()
+        if (newName.isBlank()) { return }
+
         viewModelScope.launch {
-            userPreferencesRepository.addContact(newContact)
+            val newContact = ContactSettings(
+                name = newName,
+                soundResourceName = "notification_sound",
+                volume = 1.0f,
+                durationSec = 2,
+                flashlightSpeedMs = 500
+            )
+            repository.insert(newContact)
             _uiState.update { it.copy(contactNameInput = "") }
         }
     }
 
-    fun onRemoveContactClick(contactToRemove: String) {
+    fun onRemoveContactClick(contact: ContactSettings) {
         viewModelScope.launch {
-            userPreferencesRepository.removeContact(contactToRemove)
+            repository.delete(contact)
         }
     }
 
-    fun onEditContactClick(contact: String) {
+    fun onEditDialogConfirm() {
+        val contactToEdit = _uiState.value.contactToEdit ?: return
+        val newName = _uiState.value.editContactInput.trim()
+
+        if (newName.isBlank() || newName == contactToEdit.name) {
+            onEditDialogDismiss()
+            return
+        }
+
+        viewModelScope.launch {
+            val updatedContact = contactToEdit.copy(name = newName)
+            repository.update(updatedContact)
+            onEditDialogDismiss()
+        }
+    }
+
+    fun onEditContactClick(contact: ContactSettings) {
         _uiState.update {
             it.copy(
                 isEditDialogOpen = true,
                 contactToEdit = contact,
-                editContactInput = contact
+                editContactInput = contact.name
             )
         }
     }
@@ -98,29 +82,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(editContactInput = newName) }
     }
 
-    fun onEditDialogConfirm() {
-        val oldName = _uiState.value.contactToEdit
-        val newName = _uiState.value.editContactInput
-
-        if (newName.isBlank() || oldName == newName) {
-            onEditDialogDismiss()
-            return
-        }
-
-        viewModelScope.launch {
-            userPreferencesRepository.updateContact(oldName, newName)
-            onEditDialogDismiss()
-        }
-    }
-
     fun onEditDialogDismiss() {
         _uiState.update {
             it.copy(
                 isEditDialogOpen = false,
-                contactToEdit = "",
+                contactToEdit = null,
                 editContactInput = ""
             )
         }
     }
-
 }
