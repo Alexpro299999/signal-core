@@ -38,7 +38,7 @@ class MainActivity : ComponentActivity() {
             if (isGranted) {
                 viewModel.updatePermissionsState()
             } else {
-                Toast.makeText(applicationContext,"Отменено", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this,"Отменено", Toast.LENGTH_SHORT).show()
             }
         }
 
