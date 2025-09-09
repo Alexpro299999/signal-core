@@ -7,9 +7,12 @@ import android.media.AudioManager
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
+import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.util.Log
+import androidx.annotation.RequiresApi
+import com.x_xsan.signalcore.ContactSettings
 import com.x_xsan.signalcore.R
 import kotlinx.coroutines.*
 
@@ -19,63 +22,75 @@ class SignalManager(private val context: Context) {
     private val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
     private val vibrator = (context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator)
 
-    private var ringtone: Ringtone? = null
-    private var flashlightJob: Job? = null
     private var signalJob: Job? = null
+    private var flashlightJob: Job? = null
+    private var ringtone: Ringtone? = null
 
-    fun startSignal() {
+    @RequiresApi(Build.VERSION_CODES.P)
+    fun startSignal(settings: ContactSettings) {
         signalJob?.cancel()
+
         signalJob = CoroutineScope(Dispatchers.Default).launch {
-            Log.d("SignalManager", "Starting 4-second signal!")
+            Log.d("SignalManager", "Starting signal with settings: $settings")
             startVibration()
-            startFlashlight()
-            startSound()
-            delay(4000L)
-            Log.d("SignalManager", "Auto-stopping signal after 2 seconds.")
+            startFlashlight(settings.flashlightSpeedMs)
+            startSound(settings.soundResourceName, settings.volume)
+
+            delay(settings.durationSec * 1000L)
+
+            Log.d("SignalManager", "Auto-stopping signal.")
             stopSignal()
         }
     }
 
-    fun stopSignal() {
+    private fun stopSignal() {
         stopVibration()
         stopFlashlight()
         stopSound()
     }
 
-    @SuppressLint("NewApi")
-    private fun startSound() {
+    @RequiresApi(Build.VERSION_CODES.P)
+    private fun startSound(soundName: String, volume: Float) {
         try {
-            val soundUri = Uri.parse("android.resource://${context.packageName}/${R.raw.notification_sound}")
-            Log.d("SignalManager", "Playing sound from raw resource. URI: $soundUri")
+            val resourceId = context.resources.getIdentifier(soundName, "raw", context.packageName)
+            if (resourceId == 0) {
+                Log.e("SignalManager", "Sound resource not found: $soundName")
+                return
+            }
 
+            val soundUri = Uri.parse("android.resource://${context.packageName}/$resourceId")
             ringtone = RingtoneManager.getRingtone(context, soundUri)
 
             val audioAttributes = AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_ALARM)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build()
-
             ringtone?.audioAttributes = audioAttributes
 
-            ringtone?.isLooping = true
-
             val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
-            audioManager.setStreamVolume(AudioManager.STREAM_ALARM, maxVolume, 0)
-
+            val newVolume = (maxVolume * volume).toInt()
+            audioManager.setStreamVolume(AudioManager.STREAM_ALARM, newVolume, 0)
+            ringtone?.isLooping = true
             ringtone?.play()
-
         } catch (e: Exception) {
-            Log.e("SignalManager", "Failed to play sound from raw", e)
+            Log.e("SignalManager", "Failed to play sound", e)
         }
     }
 
-    private fun startVibration() {
-        if (vibrator.hasVibrator()) {
-            val vibrationEffect = VibrationEffect.createWaveform(longArrayOf(500, 500), 0)
-            vibrator.vibrate(vibrationEffect)
+    private fun startFlashlight(speedMs: Int) {
+        flashlightJob?.cancel()
+        try {
+            val cameraId = cameraManager.cameraIdList[0]
+            flashlightJob = CoroutineScope(Dispatchers.Default).launch {
+                val delayTime = (1000 / speedMs / 2).toLong()
+                while (isActive) {
+                    cameraManager.setTorchMode(cameraId, true); delay(delayTime)
+                    cameraManager.setTorchMode(cameraId, false); delay(delayTime)
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("SignalManager", "Failed to start flashlight", e)
         }
     }
-
     private fun startFlashlight() {
         flashlightJob?.cancel()
         try {
@@ -88,6 +103,13 @@ class SignalManager(private val context: Context) {
             }
         } catch (e: Exception) {
             Log.e("SignalManager", "Failed to start flashlight", e)
+        }
+    }
+
+    private fun startVibration() {
+        if (vibrator.hasVibrator()) {
+            val vibrationEffect = VibrationEffect.createWaveform(longArrayOf(500, 500), 0)
+            vibrator.vibrate(vibrationEffect)
         }
     }
 

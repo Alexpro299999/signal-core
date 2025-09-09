@@ -1,6 +1,5 @@
 package com.x_xsan.signalcore
 
-// NotificationListener.kt
 import SignalManager
 import android.annotation.SuppressLint
 import android.app.Notification
@@ -51,11 +50,12 @@ class NotificationListener : NotificationListenerService() {
                     val priorityContacts = contactRepository.allContacts.first()
                     val contactNames = priorityContacts.map { it.name }
 
-                    Log.d("NotificationListener", "Checking notification. Title: '$title'. Priority list: $contactNames")
-
                     if (title in contactNames) {
-                        Log.d("NotificationListener", "!!! MATCH FOUND: $title !!!")
-                        signalManager.startSignal()
+                        val contactSettings = priorityContacts.find { it.name == title }
+                        if (contactSettings != null) {
+                            Log.d("NotificationListener", "!!! MATCH FOUND: $title !!!")
+                            signalManager.startSignal(contactSettings)
+                        }
                     }
                 }
             }

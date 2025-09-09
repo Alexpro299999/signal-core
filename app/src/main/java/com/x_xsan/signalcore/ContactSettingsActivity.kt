@@ -1,5 +1,6 @@
 package com.x_xsan.signalcore
 
+import SignalManager
 import androidx.appcompat.app.AppCompatActivity
 import android.os.Bundle
 import android.util.Log
@@ -11,6 +12,7 @@ class ContactSettingsActivity : AppCompatActivity() {
 
     private var contactId: Int = -1
     private val repository by lazy { ContactRepository(AppDatabase.getDatabase(this).contactSettingsDao()) }
+    private val signalManager by lazy { SignalManager(this) }
     private val viewModel: ContactSettingsViewModel by viewModels {
         ContactSettingsViewModelFactory(repository, contactId)
     }
@@ -36,6 +38,7 @@ class ContactSettingsActivity : AppCompatActivity() {
         }
 
         bindViews()
+        testSignalButton = findViewById(R.id.testSignalButton)
         observeViewModel()
         setupListeners()
     }
@@ -74,7 +77,12 @@ class ContactSettingsActivity : AppCompatActivity() {
     private fun setupListeners() {
         setupSeekBarListeners()
         setupSpinnerListener()
-        // TODO: testSignalButton.setOnClickListener { ... }
+        testSignalButton.setOnClickListener {
+            viewModel.contactSettings.value?.let { currentSettings ->
+                Log.d("SettingsActivity", "Test button clicked! Settings: $currentSettings")
+                signalManager.startSignal(currentSettings)
+            }
+        }
     }
 
     private fun setupSeekBarListeners() {
